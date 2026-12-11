@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeaseQ 控制台</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f6f8;
+    --panel: #ffffff;
+    --border: #e3e6eb;
+    --text: #101828;
+    --muted: #667085;
+    --accent: #2563eb;
+    --accent-solid: #2563eb;
+    --accent-soft: #eff4ff;
+    --ok: #067647;
+    --ok-soft: #ecfdf3;
+    --warn: #b54708;
+    --warn-soft: #fffaeb;
+    --danger: #b42318;
+    --danger-soft: #fef3f2;
+    --purple: #6941c6;
+    --purple-soft: #f4f3ff;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --radius: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1017;
+      --panel: #151a23;
+      --border: #242b36;
+      --text: #e6e9ef;
+      --muted: #8b94a3;
+      --accent: #6d9bff;
+      --accent-solid: #1f4fd8;
+      --accent-soft: #1a2438;
+      --ok: #4ade80;
+      --ok-soft: #14261c;
+      --warn: #fbbf24;
+      --warn-soft: #2a2110;
+      --danger: #f87171;
+      --danger-soft: #2b1615;
+      --purple: #b493ff;
+      --purple-soft: #211a35;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding-bottom: 56px;
+  }
+  code, .mono { font-family: var(--mono); font-size: 12px; }
+
+  /* 顶栏 */
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 10px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: baseline; gap: 8px; font-weight: 650; font-size: 14px; letter-spacing: .2px; }
+  .brand small { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .topbar-right { display: flex; align-items: center; gap: 14px; }
+  .conn { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .conn i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .conn.on i { background: var(--ok); }
+  .conn.off i { background: var(--danger); }
+  .switch { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; cursor: pointer; }
+  .switch input { accent-color: var(--accent); }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 0; display: grid; gap: 14px; }
+
+  /* KPI */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .kpi span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .kpi b { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .kpi b.danger { color: var(--danger); }
+
+  /* 面板与表格 */
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 14px; border-bottom: 1px solid var(--border);
+  }
+  .panel-head h2 { margin: 0; font-size: 13px; font-weight: 650; }
+  .panel-head .hint { color: var(--muted); font-size: 12px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--bg); }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr[data-queue], tbody tr[data-job] { cursor: pointer; }
+  tbody tr[data-queue]:hover, tbody tr[data-job]:hover { background: var(--accent-soft); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.actions { white-space: nowrap; }
+  .empty { padding: 28px 14px; text-align: center; color: var(--muted); }
+
+  /* 控件 */
+  .btn {
+    appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    padding: 5px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.danger { color: var(--danger); }
+  .btn.danger:hover { border-color: var(--danger); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn + .btn { margin-left: 4px; }
+  select, input[type="text"], input[type="number"] {
+    appearance: none; background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12px;
+  }
+  select:focus, input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+  .toolbar input[type="text"] { width: 190px; }
+
+  /* 状态徽标与进度条 */
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 600; line-height: 1.6; white-space: nowrap;
+  }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.info { background: var(--accent-soft); color: var(--accent); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.danger { background: var(--danger-soft); color: var(--danger); }
+  .pill.purple { background: var(--purple-soft); color: var(--purple); }
+  .pill.muted { background: var(--bg); color: var(--muted); }
+  .meter { width: 72px; height: 5px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 5px; }
+  .meter span { display: block; height: 100%; background: var(--accent); }
+  .meter span.warn { background: var(--warn); }
+  .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--bg); color: var(--muted); }
+  .lease-left { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .lease-left.expired { color: var(--danger); }
+
+  .pager { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--border); }
+  .pager span { color: var(--muted); font-size: 12px; }
+
+  /* 日志条 */
+  .logbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 20px; min-height: 36px;
+    background: var(--panel); border-top: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+  }
+  .logbar .time { flex: none; }
+  .logbar .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .logbar .msg.err { color: var(--danger); }
+  .logbar .msg.ok { color: var(--ok); }
+
+  /* 弹窗 */
+  dialog {
+    border: 1px solid var(--border); border-radius: 10px; padding: 0;
+    background: var(--panel); color: var(--text);
+    width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 80px);
+  }
+  dialog::backdrop { background: rgba(15, 23, 42, .42); }
+  .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .dialog-head h3 { margin: 0; font-size: 13px; font-weight: 650; }
+  .dialog-body { padding: 14px 16px; overflow: auto; display: grid; gap: 10px; }
+  .dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { display: grid; gap: 4px; }
+  .field label { color: var(--muted); font-size: 12px; }
+  .field input, .field select { width: 100%; }
+  .field.wide { grid-column: 1 / -1; }
+  .kv { display: grid; grid-template-columns: 108px 1fr; gap: 4px 10px; font-size: 12px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; word-break: break-all; }
+  pre.payload {
+    margin: 0; padding: 10px; border-radius: 6px; background: var(--bg);
+    font-family: var(--mono); font-size: 11.5px; overflow: auto; max-height: 240px;
+  }
+  .inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .divider { border-top: 1px dashed var(--border); margin: 2px 0; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">LeaseQ <small>队列控制台</small></div>
+  <div class="topbar-right">
+    <span class="conn" id="conn"><i></i><span>连接中</span></span>
+    <label class="switch"><input type="checkbox" id="auto" checked> 自动刷新</label>
+    <button class="btn" id="refresh">刷新</button>
+    <button class="btn primary" id="newQueue">新建队列</button>
+  </div>
+</header>
+
+<main>
+  <section class="kpis" id="kpis"></section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>队列</h2>
+      <span class="hint">点击行查看该队列任务</span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>队列</th><th>状态</th><th>并发</th><th>等待</th>
+            <th class="num">死信</th><th class="num">已完成</th><th>租约</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="queueRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>任务</h2>
+      <div class="toolbar">
+        <select id="fQueue"></select>
+        <select id="fStatus">
+          <option value="">全部状态</option>
+          <option value="queued">排队</option>
+          <option value="running">运行中</option>
+          <option value="retry_wait">退避</option>
+          <option value="waiting_transfer">换道</option>
+          <option value="dead">死信</option>
+          <option value="succeeded">已完成</option>
+        </select>
+        <input type="text" id="fSearch" placeholder="筛选本页：ID / 幂等键 / 互斥键">
+        <select id="fLimit">
+          <option value="50">50 条/页</option>
+          <option value="100" selected>100 条/页</option>
+          <option value="200">200 条/页</option>
+          <option value="500">500 条/页</option>
+        </select>
+      </div>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>队列</th><th>状态</th><th>优先级</th>
+            <th>尝试</th><th>诊断</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="jobRows"></tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <span id="pageInfo"></span>
+      <div>
+        <button class="btn" id="prevPage">上一页</button>
+        <button class="btn" id="nextPage">下一页</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="logbar">
+  <span class="time" id="logTime">--:--:--</span>
+  <span class="msg" id="logMsg">就绪</span>
+</footer>
+
+<dialog id="queueDialog">
+  <form method="dialog" id="queueForm">
+    <div class="dialog-head">
+      <h3 id="queueDialogTitle">新建队列</h3>
+      <button class="btn" value="cancel" formnovalidate>关闭</button>
+    </div>
+    <div class="dialog-body">
+      <div class="fields">
+        <div class="field wide">
+          <label for="qName">队列名称</label>
+          <input type="text" id="qName" required placeholder="discover.page.http" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="qMax">最大并发 max_running</label>
+          <input type="number" id="qMax" min="1" required value="4">
+        </div>
+        <div class="field">
+          <label for="qReserve">高优保底槽 reserve_slots</label>
+          <input type="number" id="qReserve" min="0" value="0">
+        </div>
+        <div class="field">
+          <label for="qLease">租约时长 lease_ms</label>
+          <input type="number" id="qLease" min="100" step="100" required value="60000">
+        </div>
+        <div class="field">
+          <label for="qCapacity">等待容量 capacity</label>
+          <input type="number" id="qCapacity" min="1" required value="2000">
+        </div>
+      </div>
+      <div class="sub" id="queueFormHint"></div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn" value="cancel" formnovalidate>取消</button>
+      <button class="btn primary" value="save" id="queueSave">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="jobDialog">
+  <div class="dialog-head">
+    <h3 id="jobDialogTitle">任务详情</h3>
+    <button class="btn" id="jobDialogClose">关闭</button>
+  </div>
+  <div class="dialog-body" id="jobDialogBody"></div>
+</dialog>
+
+<script>
+"use strict";
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[ch]));
+
+const fmtTime = (value) => {
+  if (!value || String(value).startsWith("0001-01-01")) return "—";
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? String(value) : at.toLocaleString("zh-CN", { hour12: false });
+};
+
+const STATUS = {
+  queued: ["排队", "muted"],
+  running: ["运行中", "info"],
+  retry_wait: ["退避", "warn"],
+  waiting_transfer: ["换道", "purple"],
+  succeeded: ["已完成", "ok"],
+  dead: ["死信", "danger"],
+};
+
+const state = {
+  queues: [],
+  queueMap: new Map(),
+  jobs: [],
+  total: 0,
+  offset: 0,
+  limit: 100,
+  auto: true,
+  loading: false,
+  editing: "",
+  filter: { queue: "", status: "", search: "" },
+};
+
+/* ---------- 基础工具 ---------- */
+
+async function api(method, path, body) {
+  const options = { method, headers: {} };
+  if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  const res = await fetch(path, options);
+  if (res.status === 204) return null;
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = { error: text }; }
+  if (!res.ok) {
+    const err = new Error((data && data.error) || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.code = data && data.code;
+    throw err;
+  }
+  return data;
+}
+
+function log(message, tone) {
+  $("#logTime").textContent = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  const node = $("#logMsg");
+  node.textContent = message;
+  node.className = "msg" + (tone ? " " + tone : "");
+}
+
+function reasonOf(err) {
+  return err && err.status ? `${err.message}（${err.status}）` : String(err && err.message || err);
+}
+
+const pct = (part, total) => (total > 0 ? Math.min(100, (part / total) * 100) : 0);
+const num = (value) => Number(value || 0).toLocaleString("zh-CN");
+
+/* ---------- 渲染 ---------- */
+
+function renderKpis() {
+  const sum = (key) => state.queues.reduce((acc, q) => acc + (q[key] || 0), 0);
+  const waiting = sum("queued") + sum("retry_wait") + sum("waiting_transfer");
+  $("#kpis").innerHTML = [
+    ["队列", state.queues.length, ""],
+    ["运行中", sum("running"), ""],
+    ["等待", waiting, ""],
+    ["死信", sum("dead"), sum("dead") > 0 ? "danger" : ""],
+    ["已完成", sum("succeeded"), ""],
+  ].map(([label, value, tone]) =>
+    `<div class="kpi"><span>${label}</span><b class="${tone}">${num(value)}</b></div>`).join("");
+}
+
+function renderQueues() {
+  const body = $("#queueRows");
+  if (state.queues.length === 0) {
+    body.innerHTML = `<tr><td class="empty" colspan="8">还没有队列。点击右上角「新建队列」开始。</td></tr>`;
+    return;
+  }
+  body.innerHTML = state.queues.map((q) => {
+    const c = q.config;
+    const waiting = q.queued + q.retry_wait + q.waiting_transfer;
+    const busy = pct(q.running, c.max_running);
+    const statePill = c.paused
+      ? `<span class="pill warn">已暂停</span>`
+      : `<span class="pill ok">派单中</span>`;
+    const toggle = c.paused
+      ? `<button class="btn" data-act="resume" data-queue="${esc(c.name)}">恢复</button>`
+      : `<button class="btn" data-act="pause" data-queue="${esc(c.name)}">暂停</button>`;
+    return `<tr data-queue="${esc(c.name)}">
+      <td>
+        <div class="mono">${esc(c.name)}</div>
+        <div class="sub">容量 ${num(c.capacity)} · 保底槽 ${num(c.reserve_slots)}</div>
+      </td>
+      <td>${statePill}</td>
+      <td>
+        <div>${q.running} / ${c.max_running}</div>
+        <div class="meter"><span class="${busy >= 100 ? "warn" : ""}" style="width:${busy}%"></span></div>
+      </td>
+      <td>
+        <div>${num(waiting)}</div>
+        <div class="sub" title="排队 ${q.queued} / 退避 ${q.retry_wait} / 换道 ${q.waiting_transfer}">排队 ${q.queued} · 退避 ${q.retry_wait} · 换道 ${q.waiting_transfer}</div>
+      </td>
+      <td class="num">${q.dead > 0 ? `<span class="pill danger">${q.dead}</span>` : "0"}</td>
+      <td class="num">${num(q.succeeded)}</td>
+      <td><span class="mono">${(c.lease_ms / 1000).toFixed(0)}s</span></td>
+      <td class="actions">
+        <button class="btn" data-act="claim" data-queue="${esc(c.name)}">领取</button>
+        ${toggle}
+        <button class="btn" data-act="edit-queue" data-queue="${esc(c.name)}">配置</button>
+        <button class="btn" data-act="purge" data-queue="${esc(c.name)}">清空</button>
+        <button class="btn danger" data-act="delete-queue" data-queue="${esc(c.name)}">删除</button>
+      </td>
+    </tr>`;
+  }).join("");
+}
+
+function jobMatchesSearch(job) {
+  const needle = state.filter.search.trim().toLowerCase();
+  if (!needle) return true;
+  return [job.id, job.dedupe_key, ...(job.mutex_keys || [])]
+    .some((value) => String(value ?? "").toLowerCase().includes(needle));
+}
+
+function renderJobs() {
+  const body = $("#jobRows");
+  const jobs = state.jobs.filter(jobMatchesSearch);
+  const pageStart = state.jobs.length ? state.offset + 1 : 0;
+  const pageEnd = state.offset + state.jobs.length;
+  $("#pageInfo").textContent = state.total === 0
+    ? "共 0 条"
+    : state.filter.search
+      ? `本页匹配 ${jobs.length} / ${state.jobs.length} 条，共 ${num(state.total)} 条`
+      : `${pageStart}–${pageEnd} / 共 ${num(state.total)} 条`;
+  $("#prevPage").disabled = state.offset <= 0;
+  $("#nextPage").disabled = state.offset + state.limit >= state.total;
+
+  if (jobs.length === 0) {
+    body.innerHTML = `<tr><td class="empty" colspan="7">没有符合条件的任务。</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = jobs.map((job) => {
+    const [label, tone] = STATUS[job.status] || [job.status, "muted"];
+    const mutex = (job.mutex_keys || []).length
+      ? job.mutex_keys.map((key) => `<span class="chip">${esc(key)}</span>`).join("")
+      : `<span class="chip">无互斥键</span>`;
+    const priority = job.priority < 0
+      ? `<span class="pill warn">低优 ${job.priority}</span>`
+      : job.priority > 0 ? `<span class="pill info">高优 +${job.priority}</span>` : `<span class="pill muted">普通</span>`;
+
+    let diagnose = "—";
+    let actions = "";
+    if (job.status === "running") {
+      diagnose = `租约剩 <span class="lease-left" data-until="${esc(job.lease_until)}">--</span>
+        <div class="sub mono">${esc((job.lease_token || "").slice(0, 10))}…</div>`;
+      actions = `
+        <button class="btn" data-act="heartbeat" data-id="${job.id}" data-token="${esc(job.lease_token)}">续租</button>
+        <button class="btn" data-act="complete" data-id="${job.id}" data-token="${esc(job.lease_token)}">完成</button>
+        <button class="btn danger" data-act="fail" data-id="${job.id}" data-token="${esc(job.lease_token)}">失败</button>`;
+    } else if (job.status === "dead") {
+      diagnose = `<span class="pill danger">尝试 ${job.attempts}/${job.max_attempts} 次</span>
+        <div class="sub">${esc(job.last_error || "无错误信息")}</div>`;
+      actions = `<button class="btn" data-act="retry" data-id="${job.id}">重新入队</button>`;
+    } else if (job.block_reason) {
+      diagnose = `<span title="${esc(job.block_reason)}">${esc(job.block_reason)}</span>`;
+      if (job.last_error) diagnose += `<div class="sub">${esc(job.last_error)}</div>`;
+    } else if (job.last_error) {
+      diagnose = `<span class="sub">${esc(job.last_error)}</span>`;
+    }
+
+    return `<tr data-job="${job.id}">
+      <td><span class="mono">#${job.id}</span></td>
+      <td>
+        <div class="mono">${esc(job.queue_name)}</div>
+        <div class="sub">${esc(job.dedupe_key || "无幂等键")}</div>
+      </td>
+      <td><span class="pill ${tone}">${esc(label)}</span></td>
+      <td>${priority}</td>
+      <td>${job.attempts} / ${job.max_attempts}</td>
+      <td>${diagnose}
+        <div class="chips" style="margin-top:4px">${mutex}</div>
+      </td>
+      <td class="actions">${actions || `<span class="sub">—</span>`}</td>
+    </tr>`;
+  }).join("");
+}
+
+function renderFilterOptions() {
+  const select = $("#fQueue");
+  const current = state.filter.queue;
+  const options = [`<option value="">全部队列</option>`].concat(
+    state.queues.map((q) => `<option value="${esc(q.config.name)}">${esc(q.config.name)}</option>`));
+  select.innerHTML = options.join("");
+  select.value = state.queues.some((q) => q.config.name === current) ? current : "";
+}
+
+function renderAll() {
+  renderKpis();
+  renderQueues();
+  renderFilterOptions();
+  renderJobs();
+}
+
+/* ---------- 数据刷新 ---------- */
+
+function buildJobsQuery() {
+  const params = new URLSearchParams({ limit: String(state.limit), offset: String(state.offset) });
+  if (state.filter.queue) params.set("queue", state.filter.queue);
+  if (state.filter.status) params.set("status", state.filter.status);
+  return params.toString();
+}
+
+async function refresh() {
+  if (state.loading || document.hidden) return;
+  if (document.querySelector("dialog[open]")) return;
+  state.loading = true;
+  try {
+    const [queues, page] = await Promise.all([
+      api("GET", "/api/v1/queues"),
+      api("GET", "/api/v1/jobs?" + buildJobsQuery()),
+    ]);
+    state.queues = queues.queues || [];
+    state.queueMap = new Map(state.queues.map((q) => [q.config.name, q]));
+    state.jobs = page.jobs || [];
+    state.total = page.total || 0;
+    // 任务被清理/过滤后当前页可能越界，自动退回最后一页
+    if (state.total > 0 && state.offset >= state.total) {
+      state.offset = Math.max(0, Math.floor((state.total - 1) / state.limit) * state.limit);
+      const last = await api("GET", "/api/v1/jobs?" + buildJobsQuery());
+      state.jobs = last.jobs || [];
+      state.total = last.total || 0;
+    }
+    renderAll();
+    setConn(true);
+  } catch (err) {
+    setConn(false);
+    log("刷新失败：" + reasonOf(err), "err");
+  } finally {
+    state.loading = false;
+  }
+}
+
+function setConn(online) {
+  const node = $("#conn");
+  node.className = "conn " + (online ? "on" : "off");
+  node.querySelector("span").textContent = online ? "已连接" : "连接中断";
+}
+
+/* ---------- 操作 ---------- */
+
+async function act(path, body, message) {
+  try {
+    const result = await api("POST", path, body);
+    log(message || "操作成功", "ok");
+    await refreshNow();
+    return result;
+  } catch (err) {
+    log(reasonOf(err), "err");
+    return null;
+  }
+}
+
+async function refreshNow() {
+  state.loading = false;
+  await refresh();
+}
+
+function queuePath(name, suffix) {
+  return `/api/v1/queues/${encodeURIComponent(name)}${suffix || ""}`;
+}
+
+async function claim(queue) {
+  try {
+    const res = await fetch(queuePath(queue, "/claim"), { method: "POST" });
+    if (res.status === 204) {
+      log(`队列 ${queue} 暂无任务可领：请看任务列表「诊断」列，那里写明了卡在哪道闸门。`, "err");
+    } else if (res.ok) {
+      const job = await res.json();
+      log(`队列 ${queue} 领到任务 #${job.id}，租约 ${(state.queueMap.get(queue)?.config.lease_ms || 0) / 1000}s`, "ok");
+    } else {
+      const data = await res.json().catch(() => ({}));
+      log(`领取失败：${data.error || res.status}`, "err");
+    }
+    await refreshNow();
+  } catch (err) {
+    log("领取失败：" + reasonOf(err), "err");
+  }
+}
+
+async function deleteQueue(name) {
+  if (!window.confirm(`删除队列「${name}」及其全部任务？该操作不可恢复。`)) return;
+  try {
+    await api("DELETE", queuePath(name));
+  } catch (err) {
+    if (err.code === "queue_busy" && window.confirm("队列仍有运行中任务，确定强制删除？")) {
+      try { await api("DELETE", queuePath(name, "?force=true")); }
+      catch (forced) { log(reasonOf(forced), "err"); return; }
+    } else {
+      log(reasonOf(err), "err");
+      return;
+    }
+  }
+  if (state.filter.queue === name) {
+    state.filter.queue = "";
+    state.offset = 0;
+  }
+  log(`已删除队列 ${name}`, "ok");
+  await refreshNow();
+}
+
+async function retryJob(id) {
+  await act(`/api/v1/jobs/${id}/retry`, undefined, `任务 #${id} 已重新入队`);
+}
+
+async function failJob(id, token) {
+  const reason = window.prompt("失败原因（进入退避，默认 8 秒）", "手动标记失败");
+  if (reason === null) return;
+  await act(`/api/v1/jobs/${id}/fail`, { lease_token: token, backoff_ms: 8000, error: reason },
+    `任务 #${id} 已标记失败并进入退避`);
+}
+
+/* ---------- 弹窗 ---------- */
+
+function openQueueDialog(name) {
+  state.editing = name || "";
+  $("#queueDialogTitle").textContent = name ? `配置队列 · ${name}` : "新建队列";
+  const cfg = name ? state.queueMap.get(name)?.config : null;
+  $("#qName").value = name || "";
+  $("#qName").disabled = Boolean(name);
+  $("#qMax").value = cfg ? cfg.max_running : 4;
+  $("#qReserve").value = cfg ? cfg.reserve_slots : 0;
+  $("#qLease").value = cfg ? cfg.lease_ms : 60000;
+  $("#qCapacity").value = cfg ? cfg.capacity : 2000;
+  $("#queueFormHint").textContent = name
+    ? "修改会热生效；暂停状态不受配置更新影响。"
+    : "新建时未填字段使用默认值；保底槽位必须小于最大并发。";
+  $("#queueDialog").showModal();
+}
+
+async function saveQueue(event) {
+  event.preventDefault();
+  // 「取消 / 关闭」也是 submit 按钮：只关闭弹窗，不写配置
+  if (event.submitter && event.submitter.value === "cancel") {
+    $("#queueDialog").close();
+    return;
+  }
+  const name = state.editing || $("#qName").value.trim();
+  if (!name) {
+    log("队列名称不能为空", "err");
+    return;
+  }
+  const body = {
+    max_running: Number($("#qMax").value),
+    reserve_slots: Number($("#qReserve").value),
+    lease_ms: Number($("#qLease").value),
+    capacity: Number($("#qCapacity").value),
+  };
+  try {
+    await api("PUT", queuePath(name), body);
+    $("#queueDialog").close();
+    log(state.editing ? `已更新队列 ${name}` : `已创建队列 ${name}`, "ok");
+    state.editing = "";
+    await refreshNow();
+  } catch (err) {
+    log("保存失败：" + reasonOf(err), "err");
+  }
+}
+
+function openJobDialog(id) {
+  const job = state.jobs.find((item) => item.id === Number(id));
+  if (!job) {
+    log(`任务 #${id} 不在当前页，刷新后重试`, "err");
+    return;
+  }
+  $("#jobDialogTitle").textContent = `任务 #${job.id} · ${job.queue_name}`;
+  const mutex = (job.mutex_keys || []).map((key) => `<span class="chip">${esc(key)}</span>`).join("") || "无";
+  const queues = state.queues
+    .filter((q) => q.config.name !== job.queue_name)
+    .map((q) => `<option value="${esc(q.config.name)}">${esc(q.config.name)}</option>`)
+    .join("");
+  const transferBlock = job.status === "running" && queues
+    ? `<div class="divider"></div>
+       <div class="field wide">
+         <label>换道到其他队列（保留互斥键，重置尝试次数）</label>
+         <div class="inline">
+           <select id="transferTarget">${queues}</select>
+           <button class="btn" id="transferBtn">换道</button>
+         </div>
+       </div>`
+    : "";
+  const retryBlock = job.status === "dead"
+    ? `<div class="divider"></div>
+       <div class="inline"><button class="btn primary" id="retryBtn">重新入队</button></div>`
+    : "";
+
+  $("#jobDialogBody").innerHTML = `
+    <dl class="kv">
+      <dt>状态</dt><dd><span class="pill ${(STATUS[job.status] || ["", "muted"])[1]}">${esc((STATUS[job.status] || [job.status])[0])}</span></dd>
+      <dt>尝试</dt><dd>${job.attempts} / ${job.max_attempts}</dd>
+      <dt>优先级</dt><dd>${job.priority}</dd>
+      <dt>幂等键</dt><dd class="mono">${esc(job.dedupe_key || "—")}</dd>
+      <dt>互斥键</dt><dd><div class="chips">${mutex}</div></dd>
+      <dt>创建时间</dt><dd class="mono">${esc(fmtTime(job.created_at))}</dd>
+      <dt>更新时间</dt><dd class="mono">${esc(fmtTime(job.updated_at))}</dd>
+      <dt>租约到期</dt><dd class="mono">${esc(fmtTime(job.lease_until))}</dd>
+      <dt>下次可领</dt><dd class="mono">${esc(fmtTime(job.next_attempt_at))}</dd>
+      <dt>诊断</dt><dd>${esc(job.block_reason || "—")}</dd>
+      <dt>最近错误</dt><dd>${esc(job.last_error || "—")}</dd>
+    </dl>
+    <div class="divider"></div>
+    <div class="field wide">
+      <label>Payload</label>
+      <pre class="payload">${esc(JSON.stringify(job.payload ?? {}, null, 2))}</pre>
+    </div>
+    ${transferBlock}
+    ${retryBlock}`;
+
+  const transferBtn = $("#transferBtn");
+  if (transferBtn) {
+    transferBtn.addEventListener("click", async () => {
+      const target = $("#transferTarget").value;
+      const result = await act(`/api/v1/jobs/${job.id}/transfer`,
+        { lease_token: job.lease_token, target_queue: target },
+        `任务 #${job.id} 已换道至 ${target}`);
+      if (result) $("#jobDialog").close();
+    });
+  }
+  const retryBtn = $("#retryBtn");
+  if (retryBtn) {
+    retryBtn.addEventListener("click", async () => {
+      await act(`/api/v1/jobs/${job.id}/retry`, undefined, `任务 #${job.id} 已重新入队`);
+      $("#jobDialog").close();
+    });
+  }
+  $("#jobDialog").showModal();
+}
+
+/* ---------- 倒计时 ---------- */
+
+function tickLeases() {
+  document.querySelectorAll(".lease-left[data-until]").forEach((node) => {
+    const remain = new Date(node.dataset.until).getTime() - Date.now();
+    node.textContent = Math.max(0, remain / 1000).toFixed(1) + "s";
+    node.classList.toggle("expired", remain <= 0);
+  });
+}
+
+/* ---------- 事件绑定 ---------- */
+
+document.addEventListener("click", async (event) => {
+  const action = event.target.closest("[data-act]");
+  if (action) {
+    event.stopPropagation();
+    const { act: name, id, token, queue } = action.dataset;
+    action.disabled = true;
+    try {
+      if (name === "claim") await claim(queue);
+      else if (name === "pause") await act(queuePath(queue, "/pause"), undefined, `已暂停 ${queue}`);
+      else if (name === "resume") await act(queuePath(queue, "/resume"), undefined, `已恢复 ${queue}`);
+      else if (name === "purge") {
+        if (window.confirm(`清空队列「${queue}」中所有等待中的任务？运行中的任务不受影响。`)) {
+          await act(queuePath(queue, "/purge"), undefined, `已清空 ${queue} 的等待任务`);
+        }
+      } else if (name === "delete-queue") await deleteQueue(queue);
+      else if (name === "edit-queue") openQueueDialog(queue);
+      else if (name === "heartbeat") await act(`/api/v1/jobs/${id}/heartbeat`, { lease_token: token }, `任务 #${id} 已续租`);
+      else if (name === "complete") await act(`/api/v1/jobs/${id}/complete`, { lease_token: token }, `任务 #${id} 已完成`);
+      else if (name === "fail") await failJob(id, token);
+      else if (name === "retry") await retryJob(id);
+    } finally {
+      action.disabled = false;
+    }
+    return;
+  }
+  const jobRow = event.target.closest("tr[data-job]");
+  if (jobRow) {
+    openJobDialog(jobRow.dataset.job);
+    return;
+  }
+  const queueRow = event.target.closest("tr[data-queue]");
+  if (queueRow) {
+    state.filter.queue = queueRow.dataset.queue;
+    state.offset = 0;
+    $("#fQueue").value = state.filter.queue;
+    await refreshNow();
+  }
+});
+
+$("#queueForm").addEventListener("submit", saveQueue);
+$("#newQueue").addEventListener("click", () => openQueueDialog(""));
+$("#refresh").addEventListener("click", refreshNow);
+$("#jobDialogClose").addEventListener("click", () => $("#jobDialog").close());
+
+$("#auto").addEventListener("change", (event) => {
+  state.auto = event.target.checked;
+  log(state.auto ? "自动刷新已开启" : "自动刷新已关闭");
+});
+
+$("#fQueue").addEventListener("change", async (event) => {
+  state.filter.queue = event.target.value;
+  state.offset = 0;
+  await refreshNow();
+});
+
+$("#fStatus").addEventListener("change", async (event) => {
+  state.filter.status = event.target.value;
+  state.offset = 0;
+  await refreshNow();
+});
+
+$("#fLimit").addEventListener("change", async (event) => {
+  state.limit = Number(event.target.value);
+  state.offset = 0;
+  await refreshNow();
+});
+
+$("#fSearch").addEventListener("input", (event) => {
+  state.filter.search = event.target.value;
+  renderJobs();
+});
+
+$("#prevPage").addEventListener("click", async () => {
+  state.offset = Math.max(0, state.offset - state.limit);
+  await refreshNow();
+});
+
+$("#nextPage").addEventListener("click", async () => {
+  if (state.offset + state.limit < state.total) {
+    state.offset += state.limit;
+    await refreshNow();
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshNow();
+});
+
+/* ---------- 启动 ---------- */
+
+refresh();
+setInterval(() => { if (state.auto) refresh(); }, 2000);
+setInterval(tickLeases, 250);
+</script>
+</body>
+</html>

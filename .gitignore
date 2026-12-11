@@ -1,0 +1,18 @@
+# 编译产物
+/leaseqd
+/bin/
+
+# 测试与覆盖率
+*.test
+*.out
+coverage.*
+
+# 本地环境
+*.log
+.vscode/
+.idea/
+.DS_Store
+
+# Python 缓存
+__pycache__/
+*.pyc
