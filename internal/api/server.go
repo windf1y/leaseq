@@ -11,9 +11,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/windf1y/leaseq/internal/store"
@@ -26,18 +28,79 @@ var uiHTML []byte
 const maxBodyBytes = 2 << 20
 
 type Server struct {
-	store store.Store
-	mux   *http.ServeMux
+	store  store.Store
+	logger *slog.Logger
+	mux    *http.ServeMux
 }
 
-func NewServer(s store.Store) *Server {
-	srv := &Server{store: s, mux: http.NewServeMux()}
+// NewServer 构造 HTTP 层。logger 传 nil 时用 slog.Default()。
+func NewServer(s store.Store, logger *slog.Logger) *Server {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	srv := &Server{store: s, logger: logger, mux: http.NewServeMux()}
 	srv.routes()
 	return srv
 }
 
+// ServeHTTP 在最外层记一条访问日志，按状态码定级：
+//
+//	5xx        error（服务端自己出问题）
+//	4xx 非 404 warn （客户端用法不对，如 queue_full / lease_invalid）
+//	其余       debug（含 404：浏览器 favicon、客户端探测都会打，不值得默认告警）
+//
+// 正常流量只有 debug，默认级别下几乎零开销；要看每个请求加 -log-level debug。
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.mux.ServeHTTP(w, r)
+	reqID := requestID(r)
+	w.Header().Set("X-Request-Id", reqID)
+
+	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	start := time.Now()
+	s.mux.ServeHTTP(rec, r)
+
+	level := slog.LevelDebug
+	switch {
+	case rec.status >= 500:
+		level = slog.LevelError
+	case rec.status >= 400 && rec.status != http.StatusNotFound:
+		level = slog.LevelWarn
+	}
+	if !s.logger.Enabled(r.Context(), level) {
+		return
+	}
+	s.logger.Log(r.Context(), level, "http",
+		"method", r.Method,
+		"path", r.URL.Path,
+		"status", rec.status,
+		"ms", float64(time.Since(start).Microseconds())/1000,
+		"request_id", reqID,
+	)
+}
+
+// statusRecorder 只为拿到处理函数最终写出的状态码。
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap 让 http.ResponseController 还能取到原始 ResponseWriter。
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+// reqSeq 在没有外部 request id 时用来生成一个进程内唯一编号。
+var reqSeq atomic.Uint64
+
+// requestID 优先沿用调用方传的 X-Request-Id，方便与客户端日志对齐；
+// 没有就生成 r<序号>，不回传任何内部信息。
+func requestID(r *http.Request) string {
+	if id := r.Header.Get("X-Request-Id"); id != "" && len(id) <= 64 {
+		return id
+	}
+	return "r" + strconv.FormatUint(reqSeq.Add(1), 10)
 }
 
 func (s *Server) routes() {
@@ -103,29 +166,36 @@ func (s *Server) handleUpsertQueue(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSetPaused(paused bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := s.store.SetQueuePaused(r.Context(), r.PathValue("name"), paused); err != nil {
+		name := r.PathValue("name")
+		if err := s.store.SetQueuePaused(r.Context(), name, paused); err != nil {
 			writeErr(w, err)
 			return
 		}
+		s.logger.Info("队列暂停状态变更", "queue", name, "paused", paused)
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "paused": paused})
 	}
 }
 
 func (s *Server) handlePurgeQueue(w http.ResponseWriter, r *http.Request) {
-	purged, err := s.store.PurgeQueue(r.Context(), r.PathValue("name"))
+	name := r.PathValue("name")
+	purged, err := s.store.PurgeQueue(r.Context(), name)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
+	// 破坏性操作留痕：清掉的是还没跑的任务，出问题要能查到是谁、什么时候清的。
+	s.logger.Warn("队列被清空", "queue", name, "purged", purged)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "purged": purged})
 }
 
 func (s *Server) handleDeleteQueue(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
 	force := r.URL.Query().Get("force") == "true"
-	if err := s.store.DeleteQueue(r.Context(), r.PathValue("name"), force); err != nil {
+	if err := s.store.DeleteQueue(r.Context(), name, force); err != nil {
 		writeErr(w, err)
 		return
 	}
+	s.logger.Warn("队列被删除", "queue", name, "force", force)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -317,6 +387,7 @@ func (s *Server) handleRetry(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	s.logger.Warn("死信被重放", "job_id", id)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -23,9 +24,14 @@ type client struct {
 func newClient(t *testing.T) (*client, *memstore.MemoryStore) {
 	t.Helper()
 	st := memstore.New()
-	ts := httptest.NewServer(api.NewServer(st))
+	ts := httptest.NewServer(api.NewServer(st, discardLogger()))
 	t.Cleanup(ts.Close)
 	return &client{t: t, Server: ts}, st
+}
+
+// discardLogger 丢弃日志：测试里大量 4xx 是预期行为，不该刷屏。
+func discardLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
 func (c *client) request(method, path string, body any) (int, []byte) {

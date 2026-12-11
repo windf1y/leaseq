@@ -92,6 +92,29 @@ test/                    对外语义验收与并发压测（独立模块，只�
 维护任务），换成 SQLite/PostgreSQL 时上层的 API 与控制台不需要改动，契约里写明了
 必须保持的四条不变量。
 
+## 日志
+
+标准库 `log/slog`，输出到 stderr，默认 `text` 格式：
+
+```bash
+./leaseqd -log-level debug      # 每个 HTTP 请求一行（默认关闭，原因见下）
+./leaseqd -log-format json      # 接采集器或 jq
+```
+
+| 级别 | 内容 |
+|---|---|
+| `debug` | 每个 HTTP 请求：method、path、status、耗时、request_id（含 404） |
+| `info` | 启动、优雅关闭、维护结果、队列暂停/恢复 |
+| `warn` | 4xx（`queue_full`、`lease_invalid` 等）、清空队列、删除队列、死信重放、维护失败 |
+| `error` | 5xx、端口占用 |
+
+访问日志放在 `debug` 是有意的：5 万条任务会产生十几万次请求，默认逐条记账的 IO
+本身就能把吞吐拉下来。要查链路再开，查完关掉。
+
+响应头始终带 `X-Request-Id`（调用方传了就沿用），出问题时可以和客户端日志对上。
+任务级的"谁领的、第几次失败"目前没有独立事件流水，只能从 `last_error` 和访问日志里的
+`POST /api/v1/jobs/{id}/fail` 反推。
+
 ## 测试
 
 ```bash
