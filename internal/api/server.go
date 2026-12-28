@@ -228,6 +228,7 @@ type enqueueHTTPReq struct {
 func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	f := store.JobFilter{QueueName: query.Get("queue")}
+	f.ActiveOnly = query.Get("active_keys") == "true"
 	if raw := query.Get("status"); raw != "" {
 		status := store.JobStatus(raw)
 		if !status.Valid() {
@@ -251,6 +252,14 @@ func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
 	page, err := s.store.ListJobs(r.Context(), f)
 	if err != nil {
 		writeErr(w, err)
+		return
+	}
+	if f.ActiveOnly {
+		keys := make([]string, 0, len(page.Jobs))
+		for _, j := range page.Jobs {
+			keys = append(keys, j.DedupeKey)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"keys": keys, "total": page.Total})
 		return
 	}
 	jobs := make([]jobView, 0, len(page.Jobs))

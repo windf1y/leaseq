@@ -98,7 +98,8 @@ type Job struct {
 	MutexKeys     []string  `json:"mutex_keys"` // 互斥标签：如 ["site:apnews", "group:ap_cnn"]
 	Priority      int       `json:"priority"`   // 越大越先领取；负数表示低优（不可占用保底槽位）
 	Status        JobStatus `json:"status"`
-	Payload       []byte    `json:"payload"`      // 密封黑盒，存储层不解析
+	Payload       []byte    `json:"payload"` // 密封黑盒，存储层不解析
+	PriorAttempts int       `json:"prior_attempts,omitempty"`
 	Attempts      int       `json:"attempts"`     // 已尝试次数（每次领取 +1）
 	MaxAttempts   int       `json:"max_attempts"` // 超过后进入 dead
 	LeaseToken    string    `json:"lease_token"`  // 每次领取重新生成，用于 fencing
@@ -122,10 +123,11 @@ type EnqueueRequest struct {
 
 // JobFilter 任务列表过滤条件。Limit<=0 用默认值，超过上限按上限截断。
 type JobFilter struct {
-	QueueName string    // 空表示所有队列
-	Status    JobStatus // 空表示所有状态
-	Limit     int
-	Offset    int
+	ActiveOnly bool
+	QueueName  string    // 空表示所有队列
+	Status     JobStatus // 空表示所有状态
+	Limit      int
+	Offset     int
 }
 
 const (

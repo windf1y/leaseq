@@ -223,6 +223,9 @@ func (m *MemoryStore) ListJobs(_ context.Context, f store.JobFilter) (store.JobP
 		if f.QueueName != "" && j.QueueName != f.QueueName {
 			continue
 		}
+		if f.ActiveOnly && !j.Status.IsActive() {
+			continue
+		}
 		if f.Status != "" && j.Status != f.Status {
 			continue
 		}
@@ -476,6 +479,7 @@ func (m *MemoryStore) Transfer(_ context.Context, jobID int64, leaseToken string
 	m.detach(src, j)
 	j.QueueName = targetQueue
 	j.Status = store.StatusWaitingTransfer
+	j.PriorAttempts += j.Attempts
 	j.Attempts = 0 // 新通道重新计次，避免浏览器通道被 HTTP 失败次数拖死
 	j.LeaseToken = ""
 	j.LeaseUntil = time.Time{}
@@ -511,6 +515,7 @@ func (m *MemoryStore) Retry(_ context.Context, jobID int64) error {
 	}
 	now := m.now()
 	j.Attempts = 0
+	j.PriorAttempts = 0
 	j.NextAttemptAt = now
 	j.UpdatedAt = now
 	m.setStatus(q, j, store.StatusQueued)

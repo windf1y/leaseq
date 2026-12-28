@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -390,5 +391,34 @@ func TestPausedQueueClaimAndTransferHTTP(t *testing.T) {
 	_, body = c.request(http.MethodGet, "/api/v1/jobs?queue=browser", nil)
 	if page := decode[jobPage](t, body); page.Jobs[0].Status != string(store.StatusRetryWait) {
 		t.Fatalf("deferred job: %+v", page.Jobs[0])
+	}
+}
+
+func TestActiveKeySnapshot(t *testing.T) {
+	st := memstore.New()
+	ctx := context.Background()
+	if err := st.UpsertQueue(ctx, store.QueueConfig{Name: "jobs", MaxRunning: 1, Capacity: 10, LeaseMS: 30000}); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"finished", "pending"} {
+		if _, err := st.Enqueue(ctx, store.EnqueueRequest{QueueName: "jobs", DedupeKey: key}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	j, err := st.Claim(ctx, "jobs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Complete(ctx, j.ID, j.LeaseToken); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	api.NewServer(st, discardLogger()).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/jobs?queue=jobs&active_keys=true", nil))
+	var page struct {
+		Keys  []string
+		Total int
+	}
+	if json.Unmarshal(w.Body.Bytes(), &page) != nil || page.Total != 1 || len(page.Keys) != 1 || page.Keys[0] != "pending" {
+		t.Fatal(w.Body.String())
 	}
 }

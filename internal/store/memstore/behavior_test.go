@@ -370,7 +370,7 @@ func TestTransferGuards(t *testing.T) {
 		t.Fatalf("transfer: %v", err)
 	}
 	moved := mustClaim(t, s, "b")
-	if moved.ID != job.ID || moved.Attempts != 1 || moved.Status != store.StatusRunning {
+	if moved.ID != job.ID || moved.Attempts != 1 || moved.PriorAttempts != 1 || moved.Status != store.StatusRunning {
 		t.Fatalf("transferred job unexpected: %+v", moved)
 	}
 }
